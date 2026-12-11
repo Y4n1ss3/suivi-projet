@@ -12,6 +12,7 @@ Les données restent **dans le navigateur** (localStorage et IndexedDB pour les 
 ## Fonctionnalités
 
 - **Tâches** : liste ou tableau, tri, filtres (statut, priorité, responsable, colonnes personnalisées), recherche, groupement, pagination, duplication, sélection multiple, commentaires.
+- **Sous-tâches** à cocher dans chaque tâche, avec leurs propres commentaires.
 - **Gantt** avec dépendances, jalons et chemin critique.
 - **Multi-projets**, statuts, priorités et colonnes personnalisables par projet.
 - **Tableau de bord** (indicateurs clés).

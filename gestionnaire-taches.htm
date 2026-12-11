@@ -589,6 +589,17 @@
   .cm-edit:focus { outline: none; box-shadow: 0 0 0 2px var(--accent); }
   .cm-editing { display: grid; gap: 8px; }
 
+  /* Sous-tâches */
+  .sub-list { display: grid; gap: 6px; }
+  .sub-row { display: flex; gap: 8px; align-items: center; }
+  .sub-row input[type=checkbox] { flex: none; width: 17px; height: 17px; }
+  .sub-row .field { flex: 1; min-width: 0; }
+  .sub-row.done .field { text-decoration: line-through; color: var(--muted); }
+  .sub-row .link-btn { flex: none; display: inline-flex; align-items: center; gap: 3px; text-decoration: none; }
+  .sub-cms { display: grid; gap: 8px; margin: 0 0 4px 25px; }
+  .sub-add { display: flex; gap: 8px; }
+  .sub-add .field { flex: 1; min-width: 0; }
+
   .toast {
     position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); transform: translate(-50%, 20px);
     background: var(--ink); color: var(--surface); padding: 10px 16px; border-radius: 10px; opacity: 0;
@@ -747,6 +758,12 @@
       <div class="dep-list" id="depList"></div>
       <span class="hint">La tâche ne peut démarrer qu'après la fin des tâches cochées.</span>
     </div>
+
+    <section class="comments" id="subSec" aria-labelledby="subTitle">
+      <h3 id="subTitle">Sous-tâches <span id="subCount"></span></h3>
+      <div class="sub-list" id="subList"></div>
+      <div class="sub-add"><input class="field" id="subNew" maxlength="200" placeholder="Nouvelle sous-tâche (Entrée pour ajouter)" aria-label="Nouvelle sous-tâche"></div>
+    </section>
 
     <section class="comments attach" aria-labelledby="atTitle">
       <h3 id="atTitle">Pièces jointes <span id="atCount"></span></h3>
@@ -1524,8 +1541,24 @@ t)).default()}catch(e){warn(`JpxImage#getJsModule: ${e}`)}e(n)}static async#E(e,
     return p ? p.tasks.filter(function (x) { return x.id === id; })[0] : undefined;
   }
   function taskById(id) { return state.tasks.filter(function (x) { return x.id === id; })[0]; }
+  function cleanSubs(v) {
+    return (Array.isArray(v) ? v : []).filter(function (x) { return x && String(x.title || "").trim(); }).map(function (x) {
+      return {
+        id: /^[\w-]{1,40}$/.test(x.id) ? String(x.id) : uid(), title: String(x.title).trim().slice(0, 200), done: x.done === true,
+        comments: (Array.isArray(x.comments) ? x.comments : []).filter(function (c) { return c && c.text; }).map(function (c) {
+          return { id: /^[\w-]{1,40}$/.test(c.id) ? String(c.id) : uid(), author: String(c.author || "").slice(0, 40), date: +c.date || Date.now(), text: String(c.text) };
+        })
+      };
+    });
+  }
+  function subBadge(t) {
+    var n = (t.subs || []).length; if (!n) return "";
+    var d = t.subs.filter(function (x) { return x.done; }).length;
+    return '<span class="cm-badge" title="Sous-tâches terminées : ' + d + " sur " + n + '">☑ ' + d + "/" + n + "</span>";
+  }
   function normalizeTask(t) {
     t.comments = Array.isArray(t.comments) ? t.comments : [];
+    t.subs = cleanSubs(t.subs);
     t.start = t.start || "";
     t.tags = Array.isArray(t.tags) ? t.tags : [];
     t.deps = Array.isArray(t.deps) ? t.deps : [];
@@ -1670,7 +1703,7 @@ t)).default()}catch(e){warn(`JpxImage#getJsModule: ${e}`)}e(n)}static async#E(e,
     if (ui.prio && t.prio !== ui.prio) return false;
     if (!valOk(t)) return false;
     if (q) {
-      var hay = strip([t.title, t.desc, t.assignee, t.tags.join(" "), Object.keys(t.custom).map(function (k) { return t.custom[k]; }).join(" "), t.comments.map(function (c) { return cmPlainText(c) + " " + c.author; }).join(" "), t.files.map(function (f) { return f.name; }).join(" ")].join(" "));
+      var hay = strip([t.title, t.desc, t.assignee, t.tags.join(" "), Object.keys(t.custom).map(function (k) { return t.custom[k]; }).join(" "), t.comments.map(function (c) { return cmPlainText(c) + " " + c.author; }).join(" "), t.files.map(function (f) { return f.name; }).join(" "), (t.subs || []).map(function (x) { return x.title + " " + x.comments.map(function (c) { return c.text + " " + c.author; }).join(" "); }).join(" ")].join(" "));
       if (hay.indexOf(q) < 0) return false;
     }
     return true;
@@ -1848,7 +1881,7 @@ t)).default()}catch(e){warn(`JpxImage#getJsModule: ${e}`)}e(n)}static async#E(e,
   }
 
   function tagsHTML(t) {
-    var badge = depBadge(t) + fileBadge(t) + cmBadge(t);
+    var badge = depBadge(t) + subBadge(t) + fileBadge(t) + cmBadge(t);
     if (!badge && !t.tags.length) return "";
     return '<div class="tags">' + badge + t.tags.map(function (g) { return '<span class="tag">' + esc(g) + "</span>"; }).join("") + "</div>";
   }
@@ -2405,6 +2438,7 @@ t)).default()}catch(e){warn(`JpxImage#getJsModule: ${e}`)}e(n)}static async#E(e,
   function lastActOf(t) {
     var m = t.lastAct || 0;
     (t.comments || []).forEach(function (c) { if (+c.date > m) m = +c.date; });
+    (t.subs || []).forEach(function (x) { x.comments.forEach(function (c) { if (+c.date > m) m = +c.date; }); });
     return m;
   }
   function actToday(t) { var a = lastActOf(t); return a > 0 && isoOf(new Date(a)) === todayISO(); }
@@ -2911,6 +2945,93 @@ t)).default()}catch(e){warn(`JpxImage#getJsModule: ${e}`)}e(n)}static async#E(e,
     if (editingId) commit();
   });
 
+  /* Sous-tâches : liste à cocher, chacune avec ses commentaires */
+  var draftSubs = [], subOpen = {}, subText = {};
+  function currentSubs() { var t = editingId && taskById(editingId); return t ? t.subs || (t.subs = []) : draftSubs; }
+  function subById(id) { return currentSubs().filter(function (x) { return x.id === id; })[0]; }
+  function subCountText() {
+    var list = currentSubs();
+    $("subCount").textContent = list.length ? "(" + list.filter(function (x) { return x.done; }).length + "/" + list.length + ")" : "";
+  }
+  function renderSubs() {
+    subCountText();
+    $("subList").innerHTML = currentSubs().map(function (x) {
+      var id = esc(x.id), n = x.comments.length;
+      var html = '<div class="sub-row' + (x.done ? " done" : "") + '" data-sub="' + id + '"><input type="checkbox" data-sub-done aria-label="Terminée"' + (x.done ? " checked" : "") +
+        '><input class="field" data-sub-title maxlength="200" aria-label="Sous-tâche" value="' + esc(x.title) + '">' +
+        '<button type="button" class="link-btn" data-sub-toggle aria-expanded="' + !!subOpen[x.id] + '" title="Commentaires">' + CM_ICON + (n ? " " + n : "") + "</button>" +
+        '<button type="button" class="link-btn" data-sub-del title="Supprimer la sous-tâche" aria-label="Supprimer la sous-tâche">✕</button></div>';
+      if (!subOpen[x.id]) return html;
+      return html + '<div class="sub-cms" data-sub="' + id + '">' + x.comments.slice().reverse().map(function (c) {
+        return '<div class="cm"><div class="cm-h"><b>' + esc(c.author || "Anonyme") + "</b><span>" + esc(fmtStamp(c.date)) +
+          '</span><button type="button" class="link-btn" data-sub-cm-del="' + esc(c.id) + '">Supprimer</button></div><div class="cm-t">' + esc(c.text) + "</div></div>";
+      }).join("") + '<div class="sub-add"><input class="field" data-sub-cm maxlength="2000" placeholder="Commentaire (Entrée pour publier)" aria-label="Nouveau commentaire de sous-tâche" value="' + esc(subText[x.id] || "") + '"></div></div>';
+    }).join("");
+  }
+  // act : l'action compte dans « Activité du jour »
+  function subSaved(act) {
+    if (!editingId) return;
+    if (act) touch(taskById(editingId));
+    $("fSaved").textContent = "Enregistré automatiquement.";
+    commit();
+  }
+  function addSub() {
+    var title = $("subNew").value.trim(); if (!title) return;
+    currentSubs().push({ id: uid(), title: title, done: false, comments: [] });
+    $("subNew").value = "";
+    renderSubs(); subSaved(true);
+  }
+  $("subNew").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); addSub(); } });
+  $("subList").addEventListener("keydown", function (e) {
+    if (e.key !== "Enter" || !e.target.matches("input")) return;
+    e.preventDefault();
+    if (!e.target.matches("[data-sub-cm]")) return;
+    var id = e.target.closest("[data-sub]").getAttribute("data-sub"), x = subById(id), text = e.target.value.trim();
+    if (!x || !text) return;
+    state.author = $("cmAuthor").value.trim();
+    x.comments.push({ id: uid(), author: state.author, date: Date.now(), text: text });
+    delete subText[id];
+    renderSubs(); subSaved(true);
+    $("subList").querySelector('.sub-cms[data-sub="' + id + '"] [data-sub-cm]').focus();
+  });
+  $("subList").addEventListener("input", function (e) {
+    var box = e.target.closest("[data-sub]"), x = box && subById(box.getAttribute("data-sub")); if (!x) return;
+    if (e.target.matches("[data-sub-cm]")) subText[x.id] = e.target.value;
+    else if (e.target.matches("[data-sub-title]") && e.target.value.trim()) { x.title = e.target.value.trim(); if (editingId) { touch(taskById(editingId)); save(); } }
+  });
+  $("subList").addEventListener("change", function (e) {
+    var box = e.target.closest("[data-sub]"), x = box && subById(box.getAttribute("data-sub")); if (!x) return;
+    if (e.target.matches("[data-sub-done]")) {
+      x.done = e.target.checked; box.classList.toggle("done", x.done);
+      subCountText(); subSaved(true);
+    } else if (e.target.matches("[data-sub-title]")) {
+      e.target.value = x.title;   // un titre vidé reprend l'ancien
+      subSaved(false);
+    }
+  });
+  $("subList").addEventListener("click", function (e) {
+    var box = e.target.closest("[data-sub]"), x = box && subById(box.getAttribute("data-sub")); if (!x) return;
+    if (e.target.closest("[data-sub-toggle]")) {
+      subOpen[x.id] = !subOpen[x.id]; renderSubs();
+      if (subOpen[x.id]) $("subList").querySelector('.sub-cms[data-sub="' + x.id + '"] [data-sub-cm]').focus();
+      return;
+    }
+    var cm = e.target.closest("[data-sub-cm-del]");
+    if (cm) {
+      x.comments = x.comments.filter(function (c) { return c.id !== cm.getAttribute("data-sub-cm-del"); });
+      renderSubs(); subSaved(false); return;
+    }
+    if (!e.target.closest("[data-sub-del]")) return;
+    var remove = function () {
+      var list = currentSubs(), i = list.indexOf(x);
+      if (i >= 0) list.splice(i, 1);
+      renderSubs(); subSaved(true);
+    };
+    if (x.comments.length) confirmBox("Supprimer la sous-tâche ?", "« " + x.title + " » et ses commentaires seront supprimés définitivement.", "Supprimer", remove);
+    else remove();
+  });
+  $("taskDlg").addEventListener("close", function () { if (editingId) render(); });
+
   function renderDepList(t) {
     var others = state.tasks.filter(function (x) { return !t || x.id !== t.id; });
     var blocked = t ? descendants(t.id) : {};
@@ -2960,6 +3081,7 @@ t)).default()}catch(e){warn(`JpxImage#getJsModule: ${e}`)}e(n)}static async#E(e,
   function openTask(id) {
     editingId = id || null;
     draftComments = [];
+    draftSubs = []; subOpen = {}; subText = {}; $("subNew").value = "";
     draftFiles = [];
     var t = id ? taskById(id) : null;
     $("taskDlgTitle").textContent = t ? "Modifier la tâche" : (ui.scope === "all" ? "Nouvelle tâche dans « " + state.project + " »" : "Nouvelle tâche");
@@ -2977,6 +3099,7 @@ t)).default()}catch(e){warn(`JpxImage#getJsModule: ${e}`)}e(n)}static async#E(e,
     $("fDelete").style.display = t ? "" : "none";
     $("cmText").value = ""; $("cmAuthor").value = state.author || "";
     renderComments();
+    renderSubs();
     renderDepList(t);
     renderCfInputs(t);
     renderFiles();
@@ -3016,8 +3139,8 @@ t)).default()}catch(e){warn(`JpxImage#getJsModule: ${e}`)}e(n)}static async#E(e,
       if (!saved) return;
       Object.assign(saved, data); touch(saved);
     } else {
-      data.id = uid(); data.created = Date.now(); data.lastAct = data.created; data.comments = draftComments.slice(); data.files = draftFiles.slice();
-      draftFiles = []; draftComments = []; state.tasks.push(data); saved = data;
+      data.id = uid(); data.created = Date.now(); data.lastAct = data.created; data.comments = draftComments.slice(); data.subs = draftSubs.slice(); data.files = draftFiles.slice();
+      draftFiles = []; draftComments = []; draftSubs = []; state.tasks.push(data); saved = data;
       editingId = data.id;
       toast("Tâche ajoutée");
     }
@@ -3026,14 +3149,14 @@ t)).default()}catch(e){warn(`JpxImage#getJsModule: ${e}`)}e(n)}static async#E(e,
     if (warn && conflictPreds(saved).length) toast("Attention : cette tâche démarre avant la fin d'une tâche dont elle dépend");
   }
   function autoEvent(e) {
-    if (!editingId || e.target.closest("#cmText, #cmAuthor, .sr-file")) return;
+    if (!editingId || e.target.closest("#cmText, #cmAuthor, #subSec, .sr-file")) return;
     if (e.type === "input" && e.target.matches("select, input[type=checkbox], input[type=date]")) return;
     if (e.type === "input") { clearTimeout(autoTimer); autoTimer = setTimeout(function () { autoSave(false); }, 350); }
     else autoSave(true);
   }
   $("taskForm").addEventListener("input", autoEvent);
   $("taskForm").addEventListener("change", autoEvent);
-  $("taskForm").addEventListener("submit", function (e) { e.preventDefault(); autoSave(true); $("taskDlg").close(); });
+  $("taskForm").addEventListener("submit", function (e) { e.preventDefault(); addSub(); autoSave(true); $("taskDlg").close(); });
   $("taskDlg").addEventListener("close", function () { if (autoTimer && editingId) autoSave(false); });
   $("fDelete").addEventListener("click", function () { var id = editingId; $("taskDlg").close(); askDelete(id); });
 
@@ -3428,7 +3551,7 @@ t)).default()}catch(e){warn(`JpxImage#getJsModule: ${e}`)}e(n)}static async#E(e,
       id: o.id ? String(o.id) : uid(), title: title, desc: String(o.desc || "").trim(),
       status: normStatus(o.status), prio: normPrio(o.prio), assignee: String(o.assignee || "").trim(),
       start: ms ? "" : normDate(o.start), due: normDate(o.due) || (ms ? normDate(o.start) : ""), milestone: ms, tags: tags.map(function (x) { return x.trim(); }).filter(Boolean),
-      created: isNaN(created) ? Date.now() : created, lastAct: +o.lastAct > 0 ? +o.lastAct : 0, bilat: o.bilat === true || o.bilat === "true", bnote: typeof o.bnote === "string" ? o.bnote.slice(0, 2000) : "", comments: cleanComments(o.comments), deps: depTokens(o.deps), custom: cleanCustom(o.custom), files: cleanFiles(o.files)
+      created: isNaN(created) ? Date.now() : created, lastAct: +o.lastAct > 0 ? +o.lastAct : 0, bilat: o.bilat === true || o.bilat === "true", bnote: typeof o.bnote === "string" ? o.bnote.slice(0, 2000) : "", subs: cleanSubs(o.subs), comments: cleanComments(o.comments), deps: depTokens(o.deps), custom: cleanCustom(o.custom), files: cleanFiles(o.files)
     };
   }
   function parseCSV(text) {
@@ -3469,7 +3592,7 @@ t)).default()}catch(e){warn(`JpxImage#getJsModule: ${e}`)}e(n)}static async#E(e,
         id: o.id, title: o.title || o.titre, desc: o.desc || o.description, status: o.status || o.etat,
         prio: o.prio || o.priority || o.priorite, assignee: o.assignee || o.responsable,
         start: o.start || o.debut, due: o.due || o.echeance,
-        tags: o.tags, created: o.created || o.cree, comments: o.comments || o.commentaires,
+        tags: o.tags, created: o.created || o.cree, comments: o.comments || o.commentaires, subs: o.subs || o.sousTaches,
         deps: o.deps || o.dependances, milestone: o.milestone != null ? o.milestone : o.jalon, custom: o.custom || o.champs, files: o.files || o.fichiers
       });
       if (t) out.push(t);
@@ -3638,12 +3761,13 @@ t)).default()}catch(e){warn(`JpxImage#getJsModule: ${e}`)}e(n)}static async#E(e,
     if (ui.view === "gantt") gantt.fresh = true;
     commit();
   }
+  function resetSubs(c) { (c.subs || []).forEach(function (x) { x.done = false; x.comments = []; }); }
   function cloneTasks(tasks, reset) {
     var map = {}, now = Date.now();
     var out = tasks.map(function (t, i) {
       var c = JSON.parse(JSON.stringify(t)), nid = uid();
       map[t.id] = nid; c.id = nid; c.created = now + i;
-      if (reset) { c.status = firstOfKind("todo"); c.comments = []; c.files = []; }
+      if (reset) { c.status = firstOfKind("todo"); c.comments = []; c.files = []; resetSubs(c); }
       else c.comments = c.comments.map(function (cm) { return Object.assign({}, cm, { id: uid() }); });
       return c;
     });
@@ -5066,7 +5190,7 @@ t)).default()}catch(e){warn(`JpxImage#getJsModule: ${e}`)}e(n)}static async#E(e,
     var now = Date.now(), made = {}, copies = [];
     items.forEach(function (x, i) {
       var c = JSON.parse(JSON.stringify(x.t));
-      c.id = uid(); c.created = now + i; c.lastAct = 0; c.comments = []; c.title = copyTitle(x.t.title, x.p.tasks);
+      c.id = uid(); c.created = now + i; c.lastAct = 0; c.comments = []; resetSubs(c); c.title = copyTitle(x.t.title, x.p.tasks);
       if (isDone(x.t)) c.status = firstOfKind("todo");
       x.p.tasks.push(c);
       made[x.p.id + "|" + x.t.id] = c; copies.push({ p: x.p, c: c, old: x.t });

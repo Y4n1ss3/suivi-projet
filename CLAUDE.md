@@ -11,7 +11,7 @@ Fichier unique `gestionnaire-taches.html` (~3,9 Mo, ~5000 lignes), UI en frança
 ## Stockage
 - localStorage `suivi-projet-v2` : `{version:2, projects:[{id,name,created,tasks,fields}], bilat, currentId, author, config:{statuses,prios,fields(legacy)}, ui:{view,sort,reverse,theme,zoom,cascade,critical,scope,group,page,daySort,dayRev,tabOrder,prio,who,cf,...}}`. Ancienne clé `suivi-projet-v1`.
 - Pièces jointes : IndexedDB `suivi-projet-fichiers`. Préférence alerte de démarrage : `suivi-projet-alerte`.
-- Tâche : `id,title,desc,status,prio,assignee,start,due,tags,deps,comments[{id,author,date,text}],milestone,custom{},files[],created,lastAct,bilat,bnote`.
+- Tâche : `id,title,desc,status,prio,assignee,start,due,tags,deps,comments[{id,author,date,text}],milestone,custom{},files[],created,lastAct,bilat,bnote,subs[{id,title,done,comments[{id,author,date,text}]}]`.
 - Statuts : kinds `todo/doing/blocked/done` (ids par défaut todo, doing, review, blocked, done). Priorités : `PRIO_LIST` (haute en premier).
 - Colonnes personnalisées **par projet** (`p.fields`, `FIELDS` chargé par `setActive`, copié par `syncCurrent`). Vue « Tous les projets » : colonnes perso masquées (`viewFields()` renvoie []).
 
@@ -27,6 +27,7 @@ Ajouts récents :
 - Édition d'une tâche : **sauvegarde automatique** (350 ms de debounce sur les textes) ; bouton Enregistrer uniquement à la création ; la croix ferme directement.
 - **Bilatérale** : seules les tâches cochées « bilat » apparaissent (terminées ou non) ; par projet : en-tête avec % terminées/bloquées/en retard + « Ouvrir le projet », briques « Terminées » (au-dessus) puis « À faire » en liste à puces ; notes façon commentaires Word (icône au survol de la ligne) ; points manuels ; export Excel mis en page (`.xlsx`) et Markdown (l'export PDF a été retiré à la demande).
 - Colonnes personnalisées par projet.
+- **Sous-tâches** (fiche tâche, `renderSubs/addSub/cleanSubs/subBadge`) : liste à cocher, commentaires en texte simple par sous-tâche, compteur « ☑ 1/3 » dans la liste, prises en compte par la recherche et l'activité du jour. Volontairement sans échéance/responsable/priorité, absentes du Gantt, de la bilatérale et du CSV ; tout cocher ne termine pas la tâche. Duplication de tâche / projet modèle : décochées et sans commentaires.
 - **Sauvegarde automatique** (menu Exporter, section « Sauvegarde automatique » du script, avant « Alerte au démarrage ») : `localStorage['suivi-projet-auto']='1'` = activée. Chrome/Edge : `showDirectoryPicker` (l'utilisateur choisit le dossier de la page, handle gardé dans IndexedDB `suivi-projet-auto`, autorisation à renouveler à chaque session par le 1er clic) ; écrit toutes les 5 min si modifié (`autoDirty` posé par `save()`) un JSON complet avec pièces jointes (`jsonWithFiles(true)`) nommé `suivi-projet-auto-AAAA-MM-JJ-HHMM.json` ; nouveau fichier si le dernier a > 1 h, sinon mise à jour ; **5 fichiers max** (les plus anciens supprimés, seuls les fichiers à ce nom). Firefox (pas d'API dossier) : téléchargement 1×/jour max dans Téléchargements, non nettoyable. Non testé en navigateur (pas de Playwright sur la machine).
 
 ## Limites connues
